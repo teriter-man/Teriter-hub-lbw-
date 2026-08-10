@@ -1,0 +1,670 @@
+local TweenService = game:GetService("TweenService")
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+local tweenInfo = TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+
+-- ตัวแปรเก็บสถานะ
+local toggleStates = {}
+local waypoints = {}
+local speedValue = 16
+local jumpValue = 50
+
+-- สี Theme หลัก
+local THEME = {
+    Background = Color3.fromRGB(20, 20, 26),
+    Sidebar = Color3.fromRGB(26, 26, 34),
+    Content = Color3.fromRGB(28, 28, 38),
+    Accent = Color3.fromRGB(130, 80, 240),      -- สีม่วงนีออน
+    AccentGlow = Color3.fromRGB(160, 110, 255),
+    Text = Color3.fromRGB(240, 240, 245),
+    SubText = Color3.fromRGB(160, 160, 175),
+    Button = Color3.fromRGB(38, 38, 52),
+    ButtonHover = Color3.fromRGB(48, 48, 65),
+    ToggleOn = Color3.fromRGB(130, 80, 240),
+    ToggleOff = Color3.fromRGB(42, 42, 56)
+}
+
+-- สร้าง ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "TeriterGuiV2_BeautifulUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local normalSize = UDim2.new(0, 540, 0, 370)
+local maximizedSize = UDim2.new(0, 700, 0, 480)
+local normalPos = UDim2.new(0.5, -270, 0.5, -185)
+local maximizedPos = UDim2.new(0.5, -350, 0.5, -240)
+
+local isOpen = true
+local isMaximized = false
+
+-- Main Frame
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = normalSize
+mainFrame.Position = normalPos
+mainFrame.BackgroundColor3 = THEME.Background
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 14)
+mainCorner.Parent = mainFrame
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(45, 45, 60)
+mainStroke.Thickness = 1.5
+mainStroke.Parent = mainFrame
+
+-- แถบหัวข้อ TopBar
+local topBar = Instance.new("Frame")
+topBar.Name = "TopBar"
+topBar.Size = UDim2.new(1, 0, 0, 45)
+topBar.BackgroundTransparency = 1
+topBar.Parent = mainFrame
+
+---------------------------------------------------------
+-- [ตัด V2 ออกเรียบร้อย เหลือแค่ TERITER HUB]
+---------------------------------------------------------
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Name = "Title"
+titleLabel.Size = UDim2.new(0, 200, 1, 0)
+titleLabel.Position = UDim2.new(0, 18, 0, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.TextColor3 = THEME.Text
+titleLabel.TextSize = 18
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.Text = "TERITER HUB"
+titleLabel.RichText = true
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Parent = topBar
+
+---------------------------------------------------------
+-- ปุ่มควบคุมหน้าต่าง (32x28: ย่อซ้าย -> ขยายกลาง -> ปิดขวา)
+---------------------------------------------------------
+local windowControls = Instance.new("Frame")
+windowControls.Name = "WindowControls"
+windowControls.Size = UDim2.new(0, 115, 0, 28)
+windowControls.Position = UDim2.new(1, -125, 0, 8)
+windowControls.BackgroundTransparency = 1
+windowControls.Parent = topBar
+
+local windowLayout = Instance.new("UIListLayout")
+windowLayout.FillDirection = Enum.FillDirection.Horizontal
+windowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+windowLayout.Padding = UDim.new(0, 6)
+windowLayout.Parent = windowControls
+
+-- 1. ปุ่ม ย่อหน้าจอ (อยู่ซ้ายสุด) [ขนาด 32x28]
+local btnMinimize = Instance.new("TextButton")
+btnMinimize.Name = "BtnMinimize"
+btnMinimize.Size = UDim2.new(0, 32, 0, 28)
+btnMinimize.BackgroundColor3 = Color3.fromRGB(45, 45, 60)
+btnMinimize.TextColor3 = THEME.Text
+btnMinimize.TextSize = 16
+btnMinimize.Font = Enum.Font.GothamBold
+btnMinimize.Text = "—"
+btnMinimize.Parent = windowControls
+Instance.new("UICorner", btnMinimize).CornerRadius = UDim.new(0, 8)
+
+-- 2. ปุ่ม ขยายหน้าจอ (อยู่ตรงกลาง) [ขนาด 32x28]
+local btnMaximize = Instance.new("TextButton")
+btnMaximize.Name = "BtnMaximize"
+btnMaximize.Size = UDim2.new(0, 32, 0, 28)
+btnMaximize.BackgroundColor3 = Color3.fromRGB(45, 45, 60)
+btnMaximize.TextColor3 = THEME.Text
+btnMaximize.TextSize = 14
+btnMaximize.Font = Enum.Font.GothamBold
+btnMaximize.Text = "▢"
+btnMaximize.Parent = windowControls
+Instance.new("UICorner", btnMaximize).CornerRadius = UDim.new(0, 8)
+
+-- 3. ปุ่ม ปิดหน้าจอ (ขวาสุด สีแดง) [ขนาด 32x28]
+local btnClose = Instance.new("TextButton")
+btnClose.Name = "BtnClose"
+btnClose.Size = UDim2.new(0, 32, 0, 28)
+btnClose.BackgroundColor3 = Color3.fromRGB(235, 70, 85)
+btnClose.TextColor3 = Color3.fromRGB(255, 255, 255)
+btnClose.TextSize = 14
+btnClose.Font = Enum.Font.GothamBold
+btnClose.Text = "X"
+btnClose.Parent = windowControls
+Instance.new("UICorner", btnClose).CornerRadius = UDim.new(0, 8)
+
+---------------------------------------------------------
+-- Sidebar (เมนูด้านข้าง)
+---------------------------------------------------------
+local sidebar = Instance.new("Frame")
+sidebar.Name = "Sidebar"
+sidebar.Size = UDim2.new(0, 140, 1, -55)
+sidebar.Position = UDim2.new(0, 12, 0, 45)
+sidebar.BackgroundColor3 = THEME.Sidebar
+sidebar.BorderSizePixel = 0
+sidebar.Parent = mainFrame
+
+local sidebarCorner = Instance.new("UICorner")
+sidebarCorner.CornerRadius = UDim.new(0, 10)
+sidebarCorner.Parent = sidebar
+
+local sidebarLayout = Instance.new("UIListLayout")
+sidebarLayout.Padding = UDim.new(0, 6)
+sidebarLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+sidebarLayout.Parent = sidebar
+
+local sidebarPadding = Instance.new("UIPadding")
+sidebarPadding.PaddingTop = UDim.new(0, 8)
+sidebarPadding.Parent = sidebar
+
+---------------------------------------------------------
+-- Content Container (พื้นที่แสดงหน้าต่างๆ)
+---------------------------------------------------------
+local contentContainer = Instance.new("Frame")
+contentContainer.Name = "ContentContainer"
+contentContainer.Size = UDim2.new(1, -172, 1, -55)
+contentContainer.Position = UDim2.new(0, 160, 0, 45)
+contentContainer.BackgroundColor3 = THEME.Content
+contentContainer.BorderSizePixel = 0
+contentContainer.Parent = mainFrame
+
+local contentCorner = Instance.new("UICorner")
+contentCorner.CornerRadius = UDim.new(0, 10)
+contentCorner.Parent = contentContainer
+
+local contentStroke = Instance.new("UIStroke")
+contentStroke.Color = Color3.fromRGB(38, 38, 52)
+contentStroke.Thickness = 1
+contentStroke.Parent = contentContainer
+
+local function createPage(name)
+    local page = Instance.new("ScrollingFrame")
+    page.Name = name .. "Page"
+    page.Size = UDim2.new(1, 0, 1, 0)
+    page.BackgroundTransparency = 1
+    page.BorderSizePixel = 0
+    page.Visible = false
+    page.ScrollBarThickness = 3
+    page.ScrollBarImageColor3 = THEME.Accent
+    page.CanvasSize = UDim2.new(0, 0, 0, 0)
+    page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    page.Parent = contentContainer
+    
+    local layout = Instance.new("UIListLayout")
+    layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    layout.Padding = UDim.new(0, 8)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Parent = page
+    
+    local padding = Instance.new("UIPadding")
+    padding.PaddingTop = UDim.new(0, 10)
+    padding.PaddingBottom = UDim.new(0, 10)
+    padding.Parent = page
+    
+    return page
+end
+
+local mainPage = createPage("Main")
+local playerPage = createPage("Player")
+local teleportPage = createPage("Teleport")
+
+local tabButtons = {}
+
+local function switchTab(targetPage, targetBtn)
+    mainPage.Visible = false
+    playerPage.Visible = false
+    teleportPage.Visible = false
+    
+    for _, b in pairs(tabButtons) do
+        TweenService:Create(b, tweenInfo, {BackgroundColor3 = THEME.Button}):Play()
+        b.TextColor3 = THEME.SubText
+    end
+    
+    targetPage.Visible = true
+    TweenService:Create(targetBtn, tweenInfo, {BackgroundColor3 = THEME.Accent}):Play()
+    targetBtn.TextColor3 = THEME.Text
+end
+
+local function createTabBtn(text, page)
+    local btn = Instance.new("TextButton")
+    btn.Name = text .. "TabBtn"
+    btn.Size = UDim2.new(0.9, 0, 0, 36)
+    btn.BackgroundColor3 = THEME.Button
+    btn.TextColor3 = THEME.SubText
+    btn.TextSize = 13
+    btn.Font = Enum.Font.GothamMedium
+    btn.Text = text
+    btn.Parent = sidebar
+    
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 8)
+    c.Parent = btn
+    
+    table.insert(tabButtons, btn)
+    
+    btn.MouseButton1Click:Connect(function()
+        switchTab(page, btn)
+    end)
+    
+    return btn
+end
+
+local mainTabBtn = createTabBtn("Main", mainPage)
+local playerTabBtn = createTabBtn("Player", playerPage)
+local tpTabBtn = createTabBtn("Teleport", teleportPage)
+
+---------------------------------------------------------
+-- ฟังก์ชันสร้างปุ่ม Toggle [ON/OFF]
+---------------------------------------------------------
+local function createCustomToggle(parent, text, keyName, onEnable, onDisable)
+    toggleStates[keyName] = false
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.92, 0, 0, 38)
+    btn.BackgroundColor3 = THEME.ToggleOff
+    btn.BorderSizePixel = 0
+    btn.Text = ""
+    btn.Parent = parent
+    
+    local btnCorner = Instance.new("UICorner")
+    btnCorner.CornerRadius = UDim.new(0, 8)
+    btnCorner.Parent = btn
+    
+    local btnStroke = Instance.new("UIStroke")
+    btnStroke.Color = Color3.fromRGB(50, 50, 65)
+    btnStroke.Thickness = 1
+    btnStroke.Parent = btn
+
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(0.7, 0, 1, 0)
+    title.Position = UDim2.new(0, 12, 0, 0)
+    title.BackgroundTransparency = 1
+    title.TextColor3 = THEME.Text
+    title.TextSize = 13
+    title.Font = Enum.Font.GothamMedium
+    title.Text = text
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.Parent = btn
+
+    local statusIndicator = Instance.new("Frame")
+    statusIndicator.Size = UDim2.new(0, 32, 0, 18)
+    statusIndicator.Position = UDim2.new(1, -42, 0.5, -9)
+    statusIndicator.BackgroundColor3 = Color3.fromRGB(60, 60, 75)
+    statusIndicator.Parent = btn
+    Instance.new("UICorner", statusIndicator).CornerRadius = UDim.new(1, 0)
+
+    local dot = Instance.new("Frame")
+    dot.Size = UDim2.new(0, 14, 0, 14)
+    dot.Position = UDim2.new(0, 2, 0.5, -7)
+    dot.BackgroundColor3 = THEME.Text
+    dot.Parent = statusIndicator
+    Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+
+    btn.MouseButton1Click:Connect(function()
+        toggleStates[keyName] = not toggleStates[keyName]
+        local isON = toggleStates[keyName]
+
+        if isON then
+            TweenService:Create(btn, tweenInfo, {BackgroundColor3 = Color3.fromRGB(35, 30, 60)}):Play()
+            TweenService:Create(statusIndicator, tweenInfo, {BackgroundColor3 = THEME.ToggleOn}):Play()
+            TweenService:Create(dot, tweenInfo, {Position = UDim2.new(1, -16, 0.5, -7)}):Play()
+            btnStroke.Color = THEME.Accent
+            if onEnable then onEnable() end
+        else
+            TweenService:Create(btn, tweenInfo, {BackgroundColor3 = THEME.ToggleOff}):Play()
+            TweenService:Create(statusIndicator, tweenInfo, {BackgroundColor3 = Color3.fromRGB(60, 60, 75)}):Play()
+            TweenService:Create(dot, tweenInfo, {Position = UDim2.new(0, 2, 0.5, -7)}):Play()
+            btnStroke.Color = Color3.fromRGB(50, 50, 65)
+            if onDisable then onDisable() end
+        end
+    end)
+    
+    return btn
+end
+
+---------------------------------------------------------
+-- เมนูหน้า Main
+---------------------------------------------------------
+local function createGiveRemoteToggle(parent, text, keyName, remoteName)
+    createCustomToggle(parent, text, keyName, function()
+        task.spawn(function()
+            while toggleStates[keyName] do
+                local rs = game:GetService("ReplicatedStorage")
+                local remote = rs:FindFirstChild(remoteName)
+                if remote then remote:FireServer() end
+                task.wait(0.5)
+            end
+        end)
+    end, nil)
+end
+
+createGiveRemoteToggle(mainPage, "Give Luckyblock", "LuckyBlock", "SpawnLuckyBlock")
+createGiveRemoteToggle(mainPage, "Give Rainbowblock", "RainbowBlock", "SpawnRainbowBlock")
+createGiveRemoteToggle(mainPage, "Give GalaxyBlock", "GalaxyBlock", "SpawnGalaxyBlock")
+
+---------------------------------------------------------
+-- เมนูหน้า Player
+---------------------------------------------------------
+
+-- 1. WalkSpeed
+local speedBoxFrame = Instance.new("Frame")
+speedBoxFrame.Size = UDim2.new(0.92, 0, 0, 38)
+speedBoxFrame.BackgroundTransparency = 1
+speedBoxFrame.Parent = playerPage
+
+local speedInput = Instance.new("TextBox")
+speedInput.Size = UDim2.new(0.7, -5, 1, 0)
+speedInput.BackgroundColor3 = THEME.Button
+speedInput.TextColor3 = THEME.Text
+speedInput.PlaceholderColor3 = THEME.SubText
+speedInput.PlaceholderText = "WalkSpeed (เช่น 50)"
+speedInput.Text = ""
+speedInput.Font = Enum.Font.GothamMedium
+speedInput.TextSize = 12
+speedInput.Parent = speedBoxFrame
+Instance.new("UICorner", speedInput).CornerRadius = UDim.new(0, 8)
+
+local setSpeedBtn = Instance.new("TextButton")
+setSpeedBtn.Size = UDim2.new(0.3, 0, 1, 0)
+setSpeedBtn.Position = UDim2.new(0.7, 5, 0, 0)
+setSpeedBtn.BackgroundColor3 = THEME.Accent
+setSpeedBtn.TextColor3 = THEME.Text
+setSpeedBtn.Text = "Set"
+setSpeedBtn.Font = Enum.Font.GothamBold
+setSpeedBtn.TextSize = 13
+setSpeedBtn.Parent = speedBoxFrame
+Instance.new("UICorner", setSpeedBtn).CornerRadius = UDim.new(0, 8)
+
+setSpeedBtn.MouseButton1Click:Connect(function()
+    local num = tonumber(speedInput.Text)
+    if num then
+        speedValue = num
+        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+            LocalPlayer.Character.Humanoid.WalkSpeed = speedValue
+        end
+    end
+end)
+
+local function startLockSpeed()
+    task.spawn(function()
+        while toggleStates["LockSpeed"] do
+            if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+                LocalPlayer.Character.Humanoid.WalkSpeed = speedValue
+            end
+            task.wait(0.1)
+        end
+    end)
+end
+
+createCustomToggle(playerPage, "Lock WalkSpeed", "LockSpeed", startLockSpeed, function()
+    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+        LocalPlayer.Character.Humanoid.WalkSpeed = 16
+    end
+end)
+
+-- 2. JumpPower
+local jumpBoxFrame = Instance.new("Frame")
+jumpBoxFrame.Size = UDim2.new(0.92, 0, 0, 38)
+jumpBoxFrame.BackgroundTransparency = 1
+jumpBoxFrame.Parent = playerPage
+
+local jumpInput = Instance.new("TextBox")
+jumpInput.Size = UDim2.new(0.7, -5, 1, 0)
+jumpInput.BackgroundColor3 = THEME.Button
+jumpInput.TextColor3 = THEME.Text
+jumpInput.PlaceholderColor3 = THEME.SubText
+jumpInput.PlaceholderText = "JumpPower (เช่น 100)"
+jumpInput.Text = ""
+jumpInput.Font = Enum.Font.GothamMedium
+jumpInput.TextSize = 12
+jumpInput.Parent = jumpBoxFrame
+Instance.new("UICorner", jumpInput).CornerRadius = UDim.new(0, 8)
+
+local setJumpBtn = Instance.new("TextButton")
+setJumpBtn.Size = UDim2.new(0.3, 0, 1, 0)
+setJumpBtn.Position = UDim2.new(0.7, 5, 0, 0)
+setJumpBtn.BackgroundColor3 = THEME.Accent
+setJumpBtn.TextColor3 = THEME.Text
+setJumpBtn.Text = "Set"
+setJumpBtn.Font = Enum.Font.GothamBold
+setJumpBtn.TextSize = 13
+setJumpBtn.Parent = jumpBoxFrame
+Instance.new("UICorner", setJumpBtn).CornerRadius = UDim.new(0, 8)
+
+setJumpBtn.MouseButton1Click:Connect(function()
+    local num = tonumber(jumpInput.Text)
+    if num then
+        jumpValue = num
+        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+            LocalPlayer.Character.Humanoid.UseJumpPower = true
+            LocalPlayer.Character.Humanoid.JumpPower = jumpValue
+        end
+    end
+end)
+
+-- 3. Noclip
+local function startNoclip()
+    task.spawn(function()
+        while toggleStates["Noclip"] do
+            if LocalPlayer.Character then
+                for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
+                    if part:IsA("BasePart") then part.CanCollide = false end
+                end
+            end
+            task.wait(0.1)
+        end
+    end)
+end
+
+createCustomToggle(playerPage, "Noclip (ทะลุกำแพง)", "Noclip", startNoclip, nil)
+
+-- 4. Infinite Jump
+local infJumpConnection
+createCustomToggle(playerPage, "Infinite Jump", "InfJump", function()
+    if not infJumpConnection then
+        infJumpConnection = UserInputService.JumpRequest:Connect(function()
+            if toggleStates["InfJump"] and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") then
+                LocalPlayer.Character.Humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+            end
+        end)
+    end
+end, function()
+    if infJumpConnection then
+        infJumpConnection:Disconnect()
+        infJumpConnection = nil
+    end
+end)
+
+---------------------------------------------------------
+-- ระบบ Auto-Reapply เมื่อตายเกิดใหม่
+---------------------------------------------------------
+LocalPlayer.CharacterAdded:Connect(function(newChar)
+    newChar:WaitForChild("Humanoid")
+    task.wait(0.5)
+
+    if toggleStates["LockSpeed"] then startLockSpeed() end
+    if toggleStates["Noclip"] then startNoclip() end
+    if jumpValue ~= 50 then
+        local hum = newChar:FindFirstChild("Humanoid")
+        if hum then
+            hum.UseJumpPower = true
+            hum.JumpPower = jumpValue
+        end
+    end
+end)
+
+---------------------------------------------------------
+-- เมนูหน้า Teleport
+---------------------------------------------------------
+local function createSimpleButton(parent, text, onClickCallback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.92, 0, 0, 36)
+    btn.BackgroundColor3 = THEME.Button
+    btn.BorderSizePixel = 0
+    btn.TextColor3 = THEME.Text
+    btn.TextSize = 13
+    btn.Font = Enum.Font.GothamMedium
+    btn.Text = text
+    btn.Parent = parent
+    
+    local btnCorner = Instance.new("UICorner")
+    btnCorner.CornerRadius = UDim.new(0, 8)
+    btnCorner.Parent = btn
+
+    btn.MouseButton1Click:Connect(function()
+        if onClickCallback then onClickCallback() end
+    end)
+    
+    return btn
+end
+
+local searchBox = Instance.new("TextBox")
+searchBox.Size = UDim2.new(0.92, 0, 0, 36)
+searchBox.BackgroundColor3 = THEME.Button
+searchBox.TextColor3 = THEME.Text
+searchBox.PlaceholderColor3 = THEME.SubText
+searchBox.PlaceholderText = "พิมพ์ชื่อผู้เล่น..."
+searchBox.Text = ""
+searchBox.Font = Enum.Font.GothamMedium
+searchBox.TextSize = 12
+searchBox.Parent = teleportPage
+Instance.new("UICorner", searchBox).CornerRadius = UDim.new(0, 8)
+
+createSimpleButton(teleportPage, "Teleport to Player", function()
+    local targetName = searchBox.Text:lower()
+    if targetName ~= "" then
+        for _, p in pairs(Players:GetPlayers()) do
+            if p.Name:lower():find(targetName) and p ~= LocalPlayer then
+                if p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+                    LocalPlayer.Character.HumanoidRootPart.CFrame = p.Character.HumanoidRootPart.CFrame
+                    break
+                end
+            end
+        end
+    end
+end)
+
+local wpNameBox = Instance.new("TextBox")
+wpNameBox.Size = UDim2.new(0.92, 0, 0, 36)
+wpNameBox.BackgroundColor3 = THEME.Button
+wpNameBox.TextColor3 = THEME.Text
+wpNameBox.PlaceholderColor3 = THEME.SubText
+wpNameBox.PlaceholderText = "ตั้งชื่อจุดวาร์ป..."
+wpNameBox.Text = ""
+wpNameBox.Font = Enum.Font.GothamMedium
+wpNameBox.TextSize = 12
+wpNameBox.Parent = teleportPage
+Instance.new("UICorner", wpNameBox).CornerRadius = UDim.new(0, 8)
+
+local wpListFrame = Instance.new("Frame")
+wpListFrame.Size = UDim2.new(1, 0, 0, 0)
+wpListFrame.AutomaticSize = Enum.AutomaticSize.Y
+wpListFrame.BackgroundTransparency = 1
+wpListFrame.Parent = teleportPage
+
+local wpLayout = Instance.new("UIListLayout")
+wpLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+wpLayout.Padding = UDim.new(0, 6)
+wpLayout.Parent = wpListFrame
+
+createSimpleButton(teleportPage, "Save Current Position", function()
+    local name = wpNameBox.Text ~= "" and wpNameBox.Text or "Point " .. (#waypoints + 1)
+    local char = LocalPlayer.Character
+    if char and char:FindFirstChild("HumanoidRootPart") then
+        local pos = char.HumanoidRootPart.CFrame
+        table.insert(waypoints, {Name = name, Pos = pos})
+        
+        createSimpleButton(wpListFrame, "Go to: " .. name, function()
+            if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                LocalPlayer.Character.HumanoidRootPart.CFrame = pos
+            end
+        end)
+        wpNameBox.Text = ""
+    end
+end)
+
+---------------------------------------------------------
+-- ปุ่มโลโก้ลอย T สี่เหลี่ยมขอบสีม่วง
+---------------------------------------------------------
+local logoButton = Instance.new("TextButton")
+logoButton.Name = "LogoButtonT"
+logoButton.Size = UDim2.new(0, 50, 0, 50)
+logoButton.Position = UDim2.new(0, 20, 0.4, 0)
+logoButton.BackgroundColor3 = Color3.fromRGB(5, 5, 5)
+logoButton.TextColor3 = THEME.Accent
+logoButton.TextSize = 32
+logoButton.Font = Enum.Font.GothamBold
+logoButton.Text = "T"
+logoButton.Active = true
+logoButton.Draggable = true
+logoButton.Parent = screenGui
+
+local logoCorner = Instance.new("UICorner")
+logoCorner.CornerRadius = UDim.new(0, 10)
+logoCorner.Parent = logoButton
+
+local logoStroke = Instance.new("UIStroke")
+logoStroke.Color = THEME.Accent
+logoStroke.Thickness = 3
+logoStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+logoStroke.Parent = logoButton
+
+---------------------------------------------------------
+-- ระบบการทำงานของปุ่มควบคุมหน้าต่าง (Window Controls Logic)
+---------------------------------------------------------
+
+local function toggleGUI()
+    if isOpen then
+        TweenService:Create(mainFrame, tweenInfo, {
+            Size = UDim2.new(0, 0, 0, 0),
+            Position = UDim2.new(0.5, 0, 0.5, 0)
+        }):Play()
+        task.wait(0.2)
+        mainFrame.Visible = false
+        isOpen = false
+    else
+        mainFrame.Visible = true
+        local targetSize = isMaximized and maximizedSize or normalSize
+        local targetPos = isMaximized and maximizedPos or normalPos
+        TweenService:Create(mainFrame, tweenInfo, {
+            Size = targetSize,
+            Position = targetPos
+        }):Play()
+        isOpen = true
+    end
+end
+
+-- กดปุ่ม (-) ย่อเก็บหน้าจอ
+btnMinimize.MouseButton1Click:Connect(toggleGUI)
+
+-- กดปุ่ม (▢) ขยายใหญ่ / คืนขนาดเดิม
+btnMaximize.MouseButton1Click:Connect(function()
+    isMaximized = not isMaximized
+    if isMaximized then
+        TweenService:Create(mainFrame, tweenInfo, {
+            Size = maximizedSize,
+            Position = maximizedPos
+        }):Play()
+    else
+        TweenService:Create(mainFrame, tweenInfo, {
+            Size = normalSize,
+            Position = normalPos
+        }):Play()
+    end
+end)
+
+-- กดปุ่ม (T) ย่อ/เปิด
+logoButton.MouseButton1Click:Connect(toggleGUI)
+
+-- กดปุ่ม (X) ปิดสคริปต์
+btnClose.MouseButton1Click:Connect(function()
+    for k in pairs(toggleStates) do
+        toggleStates[k] = false
+    end
+    screenGui:Destroy()
+end)
+
+switchTab(mainPage, mainTabBtn)
